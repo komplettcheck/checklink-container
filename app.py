@@ -7,6 +7,7 @@ import time
 import ssl
 import socket
 from urllib.parse import urlparse
+from fastapi.responses import FileResponse
 
 app = FastAPI(title="CheckLink AI Container")
 
@@ -20,10 +21,14 @@ app.add_middleware(
 class ScanRequest(BaseModel):
     url: str
 
+#@app.get("/")
+#def home():
+#   return {"status": "CheckLink AI Container is Running!", "engine": "Lightweight Python Security Sandbox"}
+
 @app.get("/")
 def home():
-    return {"status": "CheckLink AI Container is Running!", "engine": "Lightweight Python Security Sandbox"}
-
+    return FileResponse("index.html")
+    
 @app.post("/scan")
 async def scan_url(request: ScanRequest):
     target_url = request.url.strip()

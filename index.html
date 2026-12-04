@@ -1,0 +1,160 @@
+<!-- === ربط الكونتينر السحابي (Docker Sandbox) + سجل الفحوصات === -->
+<script>
+(function () {
+  const CONTAINER_API = "https://snapdeploy.app";
+  const HISTORY_KEY = "checklink_cloud_history_v1";
+
+  // 1. إنشاء كارت نتائج الكونتينر السحابي داخل قسم النتائج
+  const resultsSec = document.getElementById("resultsSection");
+  const sandboxCard = document.createElement("div");
+  sandboxCard.id = "dockerSandboxCard";
+  sandboxCard.className = "hidden glass-card p-6 sm:p-7 rounded-3xl border border-cyan-500/30 mt-6";
+  if (resultsSec) {
+    resultsSec.insertBefore(sandboxCard, resultsSec.children[1] || null);
+  }
+
+  // 2. إنشاء كارت سجل الفحوصات السابقة (History) أسفل الصفحة
+  const mainEl = document.querySelector("main");
+  const historyCard = document.createElement("div");
+  historyCard.id = "cloudHistoryCard";
+  historyCard.className = "glass-card p-6 sm:p-7 rounded-3xl border border-indigo-500/20 mt-8 mb-8";
+  if (mainEl) mainEl.appendChild(historyCard);
+
+  function getHistory() {
+    try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch (e) { return []; }
+  }
+
+  function saveToHistory(entry) {
+    const list = getHistory().filter(item => item.url !== entry.url);
+    list.unshift(entry);
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 15))); } catch (e) {}
+    renderHistory();
+  }
+
+  function renderHistory() {
+    const list = getHistory();
+    const rows = list.length ? list.map(item => {
+      const badgeColor = item.score >= 50 ? "text-red-300 border-red-500/30 bg-red-500/10"
+                       : item.score >= 25 ? "text-amber-300 border-amber-500/30 bg-amber-500/10"
+                       : "text-emerald-300 border-emerald-500/30 bg-emerald-500/10";
+      return `
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-gray-950/70 border border-gray-800 rounded-xl p-3 text-xs">
+          <div class="min-w-0 flex-1">
+            <div dir="ltr" class="font-mono text-gray-200 truncate">${item.url}</div>
+            <div class="text-gray-400 mt-0.5">${item.title || "بدون عنوان"} · <span dir="ltr">${item.time}</span></div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="px-2.5 py-1 rounded-lg border font-bold ${badgeColor}">${item.score}/100</span>
+            <button type="button" onclick="document.getElementById('urlInput').value='${item.url.replace(/'/g, "")}';runComprehensiveScan();" class="bg-gray-800 hover:bg-gray-700 text-white px-3 py-1 rounded-lg font-bold">إعادة فحص</button>
+          </div>
+        </div>`;
+    }).join("") : `<div class="text-xs text-gray-400">لا توجد فحوصات محفوظة بعد. افحص أي رابط وسيظهر هنا تلقائياً.</div>`;
+
+    historyCard.innerHTML = `
+      <div class="flex items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-3">
+          <div class="p-2 bg-indigo-500/10 rounded-xl text-indigo-400"><i data-lucide="history" class="w-5 h-5"></i></div>
+          <div>
+            <h3 class="text-lg font-bold text-white">سجل الفحوصات السحابي (Scan History)</h3>
+            <p class="text-xs text-gray-400">سجل الروابط التي تم فحصها وتحليلها للرجوع السريع</p>
+          </div>
+        </div>
+        ${list.length ? `<button type="button" id="clearCloudHistBtn" class="text-xs text-red-300 hover:text-white bg-gray-800 px-3 py-1.5 rounded-lg font-bold">مسح السجل</button>` : ""}
+      </div>
+      <div class="space-y-2">${rows}</div>`;
+
+    const clearBtn = document.getElementById("clearCloudHistBtn");
+    if (clearBtn) {
+      clearBtn.onclick = () => {
+        localStorage.removeItem(HISTORY_KEY);
+        renderHistory();
+      };
+    }
+    if (window.lucide) lucide.createIcons();
+  }
+
+  async function queryDockerContainer(targetUrl) {
+    sandboxCard.classList.remove("hidden");
+    sandboxCard.innerHTML = `
+      <div class="flex items-center gap-3 text-sm text-cyan-300">
+        <div class="w-5 h-5 border-2 border-cyan-500/30 border-t-cyan-400 rounded-full animate-spin"></div>
+        <span>جاري فتح الرابط داخل الحاوية السحابية المعزولة (Docker Container)...</span>
+      </div>`;
+
+    try {
+      const res = await fetch(CONTAINER_API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: targetUrl })
+      });
+      const data = await res.json();
+
+      if (data.status !== "success") {
+        sandboxCard.innerHTML = `
+          <div class="text-xs text-amber-300">
+            <strong>ملاحظة الحاوية السحابية:</strong> تعذر فتح الرابط داخل الحاوية (${data.message || "الموقع غير نشط أو يحظر الفحص الآلي"}).
+          </div>`;
+        return;
+      }
+
+      const indicatorsHtml = (data.indicators || []).map(ind =>
+        `<li class="text-xs text-gray-200 flex items-center gap-2"><span class="text-cyan-400">•</span> ${ind}</li>`
+      ).join("");
+
+      sandboxCard.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div class="flex items-center gap-3">
+            <div class="p-2 bg-cyan-500/10 rounded-xl text-cyan-400"><i data-lucide="box" class="w-5 h-5"></i></div>
+            <div>
+              <h3 class="text-lg font-bold text-white">تقرير الحاوية السحابية المعزولة (Docker Sandbox)</h3>
+              <p class="text-xs text-gray-400">بيئة التشغيل: ${data.sandbox_env || "Isolated Linux Container"}</p>
+            </div>
+          </div>
+          <span class="text-xs font-bold px-3 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+            زمن الفحص: ${data.scan_time_seconds} ثانية
+          </span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4 text-xs">
+          <div class="bg-gray-950/80 p-3 rounded-xl border border-gray-800">
+            <span class="text-gray-400 block mb-1">عنوان الصفحة الفعلي (Page Title)</span>
+            <span class="text-white font-bold">${data.title}</span>
+          </div>
+          <div class="bg-gray-950/80 p-3 rounded-xl border border-gray-800">
+            <span class="text-gray-400 block mb-1">عدد التحويلات (Redirects)</span>
+            <span class="text-cyan-300 font-bold">${data.redirects_count} تحويلات</span>
+          </div>
+          <div class="bg-gray-950/80 p-3 rounded-xl border border-gray-800">
+            <span class="text-gray-400 block mb-1">السكريبتات المحللة (Scripts)</span>
+            <span class="text-emerald-300 font-bold">${data.scripts_analyzed} سكريبت</span>
+          </div>
+        </div>
+        <div class="text-xs text-gray-400 mb-2">الوجهة النهائية: <span dir="ltr" class="font-mono text-gray-200">${data.final_url}</span></div>
+        <ul class="space-y-1.5 bg-gray-950/60 p-3 rounded-xl border border-gray-800">${indicatorsHtml}</ul>`;
+
+      saveToHistory({
+        url: targetUrl,
+        title: data.title,
+        score: Math.max(data.threat_score || 0, parseInt(document.getElementById("threatScoreNum")?.innerText || "0", 10) || 0),
+        time: new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })
+      });
+
+      if (window.lucide) lucide.createIcons();
+    } catch (err) {
+      sandboxCard.innerHTML = `<div class="text-xs text-gray-400">الحاوية السحابية في وضع السكون حالياً؛ أعد المحاولة بعد 30 ثانية لتنشيطها.</div>`;
+    }
+  }
+
+  // ربط الفحص السحابي بدالة الفحص الحالية في الموقع
+  const origScan = window.runComprehensiveScan;
+  window.runComprehensiveScan = async function () {
+    const raw = (document.getElementById("urlInput")?.value || "").trim();
+    const res = await origScan.apply(this, arguments);
+    if (raw && raw.includes(".")) {
+      queryDockerContainer(raw);
+    }
+    return res;
+  };
+
+  renderHistory();
+})();
+</script>

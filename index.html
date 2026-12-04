@@ -1,160 +1,185 @@
-<!-- === ربط الكونتينر السحابي (Docker Sandbox) + سجل الفحوصات === -->
-<script>
-(function () {
-  const CONTAINER_API = "https://snapdeploy.app";
-  const HISTORY_KEY = "checklink_cloud_history_v1";
-
-  // 1. إنشاء كارت نتائج الكونتينر السحابي داخل قسم النتائج
-  const resultsSec = document.getElementById("resultsSection");
-  const sandboxCard = document.createElement("div");
-  sandboxCard.id = "dockerSandboxCard";
-  sandboxCard.className = "hidden glass-card p-6 sm:p-7 rounded-3xl border border-cyan-500/30 mt-6";
-  if (resultsSec) {
-    resultsSec.insertBefore(sandboxCard, resultsSec.children[1] || null);
-  }
-
-  // 2. إنشاء كارت سجل الفحوصات السابقة (History) أسفل الصفحة
-  const mainEl = document.querySelector("main");
-  const historyCard = document.createElement("div");
-  historyCard.id = "cloudHistoryCard";
-  historyCard.className = "glass-card p-6 sm:p-7 rounded-3xl border border-indigo-500/20 mt-8 mb-8";
-  if (mainEl) mainEl.appendChild(historyCard);
-
-  function getHistory() {
-    try { return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]"); } catch (e) { return []; }
-  }
-
-  function saveToHistory(entry) {
-    const list = getHistory().filter(item => item.url !== entry.url);
-    list.unshift(entry);
-    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 15))); } catch (e) {}
-    renderHistory();
-  }
-
-  function renderHistory() {
-    const list = getHistory();
-    const rows = list.length ? list.map(item => {
-      const badgeColor = item.score >= 50 ? "text-red-300 border-red-500/30 bg-red-500/10"
-                       : item.score >= 25 ? "text-amber-300 border-amber-500/30 bg-amber-500/10"
-                       : "text-emerald-300 border-emerald-500/30 bg-emerald-500/10";
-      return `
-        <div class="flex flex-wrap items-center justify-between gap-3 bg-gray-950/70 border border-gray-800 rounded-xl p-3 text-xs">
-          <div class="min-w-0 flex-1">
-            <div dir="ltr" class="font-mono text-gray-200 truncate">${item.url}</div>
-            <div class="text-gray-400 mt-0.5">${item.title || "بدون عنوان"} · <span dir="ltr">${item.time}</span></div>
-          </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <span class="px-2.5 py-1 rounded-lg border font-bold ${badgeColor}">${item.score}/100</span>
-            <button type="button" onclick="document.getElementById('urlInput').value='${item.url.replace(/'/g, "")}';runComprehensiveScan();" class="bg-gray-800 hover:bg-gray-700 text-white px-3 py-1 rounded-lg font-bold">إعادة فحص</button>
-          </div>
-        </div>`;
-    }).join("") : `<div class="text-xs text-gray-400">لا توجد فحوصات محفوظة بعد. افحص أي رابط وسيظهر هنا تلقائياً.</div>`;
-
-    historyCard.innerHTML = `
-      <div class="flex items-center justify-between gap-3 mb-4">
-        <div class="flex items-center gap-3">
-          <div class="p-2 bg-indigo-500/10 rounded-xl text-indigo-400"><i data-lucide="history" class="w-5 h-5"></i></div>
-          <div>
-            <h3 class="text-lg font-bold text-white">سجل الفحوصات السحابي (Scan History)</h3>
-            <p class="text-xs text-gray-400">سجل الروابط التي تم فحصها وتحليلها للرجوع السريع</p>
-          </div>
-        </div>
-        ${list.length ? `<button type="button" id="clearCloudHistBtn" class="text-xs text-red-300 hover:text-white bg-gray-800 px-3 py-1.5 rounded-lg font-bold">مسح السجل</button>` : ""}
-      </div>
-      <div class="space-y-2">${rows}</div>`;
-
-    const clearBtn = document.getElementById("clearCloudHistBtn");
-    if (clearBtn) {
-      clearBtn.onclick = () => {
-        localStorage.removeItem(HISTORY_KEY);
-        renderHistory();
-      };
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CheckLink AI v4.0 | منظومة الفحص السحابي المعزول (ISEF)</title>
+  <script src="https://tailwindcss.com"></script>
+  <script src="https://unpkg.com"></script>
+  <link href="https://googleapis.com" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Cairo', sans-serif;
+      background-color: #030712;
+      color: #f3f4f6;
+      background-image: 
+        radial-gradient(circle at 15% 20%, rgba(6, 182, 212, 0.12) 0%, transparent 40%),
+        radial-gradient(circle at 85% 80%, rgba(99, 102, 241, 0.12) 0%, transparent 40%);
+      min-height: 100vh;
     }
-    if (window.lucide) lucide.createIcons();
-  }
+    .glass-card {
+      background: rgba(17, 24, 39, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.6);
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
 
-  async function queryDockerContainer(targetUrl) {
-    sandboxCard.classList.remove("hidden");
-    sandboxCard.innerHTML = `
-      <div class="flex items-center gap-3 text-sm text-cyan-300">
-        <div class="w-5 h-5 border-2 border-cyan-500/30 border-t-cyan-400 rounded-full animate-spin"></div>
-        <span>جاري فتح الرابط داخل الحاوية السحابية المعزولة (Docker Container)...</span>
-      </div>`;
+  <!-- الشريط العلوي -->
+  <header class="border-b border-gray-800/80 bg-gray-950/70 backdrop-blur-md sticky top-0 z-50">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+          <i data-lucide="shield-check" class="w-6 h-6 text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-black tracking-tight text-white flex items-center gap-2">
+            CheckLink AI
+            <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">v4.0 Cloud</span>
+          </h1>
+          <p class="text-[11px] text-gray-400 hidden sm:block">منظومة تحليل الروابط والتهديدات داخل حاويات سحابية معزولة</p>
+        </div>
+      </div>
 
-    try {
-      const res = await fetch(CONTAINER_API, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: targetUrl })
-      });
-      const data = await res.json();
+      <div class="flex items-center gap-2">
+        <span id="containerStatusBadge" class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          Docker Sandbox جاهز
+        </span>
+      </div>
+    </div>
+  </header>
 
-      if (data.status !== "success") {
-        sandboxCard.innerHTML = `
-          <div class="text-xs text-amber-300">
-            <strong>ملاحظة الحاوية السحابية:</strong> تعذر فتح الرابط داخل الحاوية (${data.message || "الموقع غير نشط أو يحظر الفحص الآلي"}).
-          </div>`;
-        return;
-      }
+  <!-- المحتوى الرئيسي -->
+  <main class="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
 
-      const indicatorsHtml = (data.indicators || []).map(ind =>
-        `<li class="text-xs text-gray-200 flex items-center gap-2"><span class="text-cyan-400">•</span> ${ind}</li>`
-      ).join("");
+    <!-- قسم العنوان وصندوق الفحص -->
+    <section class="text-center mb-10">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/25 text-indigo-300 text-xs font-bold mb-4">
+        <i data-lucide="box" class="w-4 h-4"></i>
+        مدعوم بتقنية العزل الديناميكي (Ephemeral Docker Containers)
+      </div>
+      <h2 class="text-3xl sm:text-5xl font-black text-white leading-tight mb-4">
+        افحص أي رابط مشبوه في <span class="text-transparent bg-clip-text bg-gradient-to-l from-cyan-400 to-indigo-400">بيئة سحابية معزولة</span>
+      </h2>
+      <p class="text-gray-400 text-sm sm:text-base max-w-2xl mx-auto mb-8">
+        يقوم النظام بفتح الرابط داخل حاوية Linux مستقلة لتحليل التحويلات الخفية، شهادات الأمان، حقول التصيد الاحتيالي، والسكريبتات الضارة دون تعريض جهازك لأي خطر.
+      </p>
 
-      sandboxCard.innerHTML = `
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div class="flex items-center gap-3">
-            <div class="p-2 bg-cyan-500/10 rounded-xl text-cyan-400"><i data-lucide="box" class="w-5 h-5"></i></div>
-            <div>
-              <h3 class="text-lg font-bold text-white">تقرير الحاوية السحابية المعزولة (Docker Sandbox)</h3>
-              <p class="text-xs text-gray-400">بيئة التشغيل: ${data.sandbox_env || "Isolated Linux Container"}</p>
+      <!-- نموذج إدخال الرابط -->
+      <div class="glass-card p-3 sm:p-4 rounded-2xl max-w-3xl mx-auto border border-cyan-500/25">
+        <form id="scanForm" class="flex flex-col sm:flex-row gap-3">
+          <div class="relative flex-1">
+            <div class="absolute inset-y-0 right-3.5 flex items-center pointer-events-none text-gray-400">
+              <i data-lucide="link" class="w-5 h-5"></i>
+            </div>
+            <input 
+              type="text" 
+              id="urlInput" 
+              dir="ltr"
+              placeholder="https://example.com" 
+              required
+              class="w-full bg-gray-950/90 border border-gray-800 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/20 rounded-xl py-3.5 pr-11 pl-4 text-left font-mono text-sm text-white placeholder-gray-500 outline-none transition"
+            />
+          </div>
+          <button 
+            type="submit" 
+            id="scanBtn"
+            class="bg-gradient-to-l from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-extrabold px-7 py-3.5 rounded-xl shadow-lg shadow-cyan-500/20 flex items-center justify-center gap-2 transition cursor-pointer shrink-0"
+          >
+            <i data-lucide="radar" class="w-5 h-5"></i>
+            <span>فحص ذكي شامل</span>
+          </button>
+        </form>
+
+        <!-- روابط سريعة للتجربة -->
+        <div class="flex flex-wrap items-center justify-center gap-2 mt-3 pt-3 border-t border-gray-800/60 text-xs text-gray-400">
+          <span>أمثلة للتجربة السريعة:</span>
+          <button type="button" onclick="quickTest('https://example.com')" class="px-2.5 py-1 rounded-lg bg-gray-900 hover:bg-gray-800 text-cyan-300 font-mono transition">example.com</button>
+          <button type="button" onclick="quickTest('http://httpbin.org')" class="px-2.5 py-1 rounded-lg bg-gray-900 hover:bg-gray-800 text-amber-300 font-mono transition">httpbin.org/redirect/3</button>
+          <button type="button" onclick="quickTest('https://google.com')" class="px-2.5 py-1 rounded-lg bg-gray-900 hover:bg-gray-800 text-emerald-300 font-mono transition">google.com</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- مؤشر التحميل -->
+    <div id="loadingBox" class="hidden glass-card p-6 rounded-3xl border border-cyan-500/30 mb-8 text-center">
+      <div class="w-10 h-10 border-4 border-cyan-500/20 border-t-cyan-400 rounded-full animate-spin mx-auto mb-3"></div>
+      <h3 class="text-base font-bold text-white mb-1">جاري فتح الرابط داخل الحاوية السحابية المعزولة (Docker Container)...</h3>
+      <p class="text-xs text-gray-400">يتم الآن فحص التشفير، تتبع التحويلات، وتحليل السكريبتات في بيئة معزولة تماماً</p>
+    </div>
+
+    <!-- قسم النتائج -->
+    <section id="resultsSection" class="hidden space-y-6 mb-10">
+      
+      <!-- بطاقة التقييم الرئيسي -->
+      <div class="glass-card p-6 sm:p-8 rounded-3xl border border-gray-800">
+        <div class="flex flex-col md:flex-row items-center justify-between gap-6">
+          <div class="text-center md:text-right flex-1">
+            <div id="verdictBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold mb-3"></div>
+            <h3 id="pageTitleDisplay" class="text-xl sm:text-2xl font-black text-white mb-2">عنوان الصفحة</h3>
+            <p class="text-xs text-gray-400 break-all">
+              الوجهة النهائية: <span id="finalUrlDisplay" dir="ltr" class="font-mono text-cyan-300"></span>
+            </p>
+          </div>
+
+          <!-- عداد الخطورة -->
+          <div class="flex items-center gap-4 bg-gray-950/90 p-5 rounded-2xl border border-gray-800 shrink-0">
+            <div class="text-center">
+              <span class="text-xs text-gray-400 block mb-1">مؤشر الخطورة (Threat Score)</span>
+              <div class="flex items-baseline justify-center gap-1">
+                <span id="threatScoreNum" class="text-4xl font-black text-white">0</span>
+                <span class="text-sm text-gray-500 font-bold">/ 100</span>
+              </div>
             </div>
           </div>
-          <span class="text-xs font-bold px-3 py-1 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-            زمن الفحص: ${data.scan_time_seconds} ثانية
-          </span>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4 text-xs">
-          <div class="bg-gray-950/80 p-3 rounded-xl border border-gray-800">
-            <span class="text-gray-400 block mb-1">عنوان الصفحة الفعلي (Page Title)</span>
-            <span class="text-white font-bold">${data.title}</span>
+
+        <!-- شبكة الإحصائيات -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6 pt-6 border-t border-gray-800/80">
+          <div class="bg-gray-950/70 p-4 rounded-2xl border border-gray-800/80 flex items-center gap-3">
+            <div class="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-400"><i data-lucide="timer" class="w-5 h-5"></i></div>
+            <div>
+              <span class="text-xs text-gray-400 block">زمن الفحص الفعلي</span>
+              <span id="scanTimeDisplay" class="text-sm font-extrabold text-white">0.0 ثانية</span>
+            </div>
           </div>
-          <div class="bg-gray-950/80 p-3 rounded-xl border border-gray-800">
-            <span class="text-gray-400 block mb-1">عدد التحويلات (Redirects)</span>
-            <span class="text-cyan-300 font-bold">${data.redirects_count} تحويلات</span>
+
+          <div class="bg-gray-950/70 p-4 rounded-2xl border border-gray-800/80 flex items-center gap-3">
+            <div class="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-400"><i data-lucide="git-branch" class="w-5 h-5"></i></div>
+            <div>
+              <span class="text-xs text-gray-400 block">التحويلات المرصودة (Redirects)</span>
+              <span id="redirectsDisplay" class="text-sm font-extrabold text-white">0 تحويلات</span>
+            </div>
           </div>
-          <div class="bg-gray-950/80 p-3 rounded-xl border border-gray-800">
-            <span class="text-gray-400 block mb-1">السكريبتات المحللة (Scripts)</span>
-            <span class="text-emerald-300 font-bold">${data.scripts_analyzed} سكريبت</span>
+
+          <div class="bg-gray-950/70 p-4 rounded-2xl border border-gray-800/80 flex items-center gap-3">
+            <div class="p-2.5 rounded-xl bg-purple-500/10 text-purple-400"><i data-lucide="code-2" class="w-5 h-5"></i></div>
+            <div>
+              <span class="text-xs text-gray-400 block">السكريبتات المحللة (Scripts)</span>
+              <span id="scriptsDisplay" class="text-sm font-extrabold text-white">0 سكريبت</span>
+            </div>
           </div>
         </div>
-        <div class="text-xs text-gray-400 mb-2">الوجهة النهائية: <span dir="ltr" class="font-mono text-gray-200">${data.final_url}</span></div>
-        <ul class="space-y-1.5 bg-gray-950/60 p-3 rounded-xl border border-gray-800">${indicatorsHtml}</ul>`;
 
-      saveToHistory({
-        url: targetUrl,
-        title: data.title,
-        score: Math.max(data.threat_score || 0, parseInt(document.getElementById("threatScoreNum")?.innerText || "0", 10) || 0),
-        time: new Date().toLocaleTimeString("ar-EG", { hour: "2-digit", minute: "2-digit" })
-      });
+        <!-- المؤشرات الأمنية المكتشفة -->
+        <div class="mt-6">
+          <h4 class="text-sm font-bold text-gray-300 mb-3 flex items-center gap-2">
+            <i data-lucide="list-checks" class="w-4 h-4 text-cyan-400"></i>
+            نتائج التحليل السلوكي والأمني داخل الحاوية:
+          </h4>
+          <ul id="indicatorsList" class="space-y-2 bg-gray-950/70 p-4 rounded-2xl border border-gray-800/80"></ul>
+        </div>
 
-      if (window.lucide) lucide.createIcons();
-    } catch (err) {
-      sandboxCard.innerHTML = `<div class="text-xs text-gray-400">الحاوية السحابية في وضع السكون حالياً؛ أعد المحاولة بعد 30 ثانية لتنشيطها.</div>`;
-    }
-  }
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
+          <span>بيئة التنفيذ: <strong id="sandboxEnvDisplay" class="text-gray-300">Isolated Docker Container</strong></span>
+          <span>CheckLink AI Engine · ISEF Edition</span>
+        </div>
+      </div>
 
-  // ربط الفحص السحابي بدالة الفحص الحالية في الموقع
-  const origScan = window.runComprehensiveScan;
-  window.runComprehensiveScan = async function () {
-    const raw = (document.getElementById("urlInput")?.value || "").trim();
-    const res = await origScan.apply(this, arguments);
-    if (raw && raw.includes(".")) {
-      queryDockerContainer(raw);
-    }
-    return res;
-  };
+    </section>
 
-  renderHistory();
-})();
-</script>
+    <!-- قسم سجل الفحوصات (Scan History) -->

@@ -28,7 +28,6 @@
 </head>
 <body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
 
-  <!-- الشريط العلوي -->
   <header class="border-b border-gray-800/80 bg-gray-950/70 backdrop-blur-md sticky top-0 z-50">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
       <div class="flex items-center gap-3">
@@ -45,7 +44,7 @@
       </div>
 
       <div class="flex items-center gap-2">
-        <span id="containerStatusBadge" class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
+        <span class="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/30">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           Docker Sandbox جاهز
         </span>
@@ -53,10 +52,8 @@
     </div>
   </header>
 
-  <!-- المحتوى الرئيسي -->
   <main class="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
 
-    <!-- قسم العنوان وصندوق الفحص -->
     <section class="text-center mb-10">
       <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-indigo-500/10 border border-indigo-500/25 text-indigo-300 text-xs font-bold mb-4">
         <i data-lucide="box" class="w-4 h-4"></i>
@@ -69,7 +66,6 @@
         يقوم النظام بفتح الرابط داخل حاوية Linux مستقلة لتحليل التحويلات الخفية، شهادات الأمان، حقول التصيد الاحتيالي، والسكريبتات الضارة دون تعريض جهازك لأي خطر.
       </p>
 
-      <!-- نموذج إدخال الرابط -->
       <div class="glass-card p-3 sm:p-4 rounded-2xl max-w-3xl mx-auto border border-cyan-500/25">
         <form id="scanForm" class="flex flex-col sm:flex-row gap-3">
           <div class="relative flex-1">
@@ -95,27 +91,22 @@
           </button>
         </form>
 
-        <!-- روابط سريعة للتجربة -->
         <div class="flex flex-wrap items-center justify-center gap-2 mt-3 pt-3 border-t border-gray-800/60 text-xs text-gray-400">
           <span>أمثلة للتجربة السريعة:</span>
           <button type="button" onclick="quickTest('https://example.com')" class="px-2.5 py-1 rounded-lg bg-gray-900 hover:bg-gray-800 text-cyan-300 font-mono transition">example.com</button>
-          <button type="button" onclick="quickTest('http://httpbin.org')" class="px-2.5 py-1 rounded-lg bg-gray-900 hover:bg-gray-800 text-amber-300 font-mono transition">httpbin.org/redirect/3</button>
+          <button type="button" onclick="quickTest('https://httpbin.org')" class="px-2.5 py-1 rounded-lg bg-gray-900 hover:bg-gray-800 text-amber-300 font-mono transition">httpbin.org/redirect/3</button>
           <button type="button" onclick="quickTest('https://google.com')" class="px-2.5 py-1 rounded-lg bg-gray-900 hover:bg-gray-800 text-emerald-300 font-mono transition">google.com</button>
         </div>
       </div>
     </section>
 
-    <!-- مؤشر التحميل -->
     <div id="loadingBox" class="hidden glass-card p-6 rounded-3xl border border-cyan-500/30 mb-8 text-center">
       <div class="w-10 h-10 border-4 border-cyan-500/20 border-t-cyan-400 rounded-full animate-spin mx-auto mb-3"></div>
       <h3 class="text-base font-bold text-white mb-1">جاري فتح الرابط داخل الحاوية السحابية المعزولة (Docker Container)...</h3>
       <p class="text-xs text-gray-400">يتم الآن فحص التشفير، تتبع التحويلات، وتحليل السكريبتات في بيئة معزولة تماماً</p>
     </div>
 
-    <!-- قسم النتائج -->
     <section id="resultsSection" class="hidden space-y-6 mb-10">
-      
-      <!-- بطاقة التقييم الرئيسي -->
       <div class="glass-card p-6 sm:p-8 rounded-3xl border border-gray-800">
         <div class="flex flex-col md:flex-row items-center justify-between gap-6">
           <div class="text-center md:text-right flex-1">
@@ -126,7 +117,6 @@
             </p>
           </div>
 
-          <!-- عداد الخطورة -->
           <div class="flex items-center gap-4 bg-gray-950/90 p-5 rounded-2xl border border-gray-800 shrink-0">
             <div class="text-center">
               <span class="text-xs text-gray-400 block mb-1">مؤشر الخطورة (Threat Score)</span>
@@ -138,7 +128,6 @@
           </div>
         </div>
 
-        <!-- شبكة الإحصائيات -->
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6 pt-6 border-t border-gray-800/80">
           <div class="bg-gray-950/70 p-4 rounded-2xl border border-gray-800/80 flex items-center gap-3">
             <div class="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-400"><i data-lucide="timer" class="w-5 h-5"></i></div>
@@ -165,7 +154,6 @@
           </div>
         </div>
 
-        <!-- المؤشرات الأمنية المكتشفة -->
         <div class="mt-6">
           <h4 class="text-sm font-bold text-gray-300 mb-3 flex items-center gap-2">
             <i data-lucide="list-checks" class="w-4 h-4 text-cyan-400"></i>
@@ -179,7 +167,11 @@
           <span>CheckLink AI Engine · ISEF Edition</span>
         </div>
       </div>
-
     </section>
 
-    <!-- قسم سجل الفحوصات (Scan History) -->
+    <section class="glass-card p-6 sm:p-8 rounded-3xl border border-indigo-500/20">
+      <div class="flex items-center justify-between gap-3 mb-5">
+        <div class="flex items-center gap-3">
+          <div class="p-2.5 bg-indigo-500/10 rounded-xl text-indigo-400"><i data-lucide="history" class="w-5 h-5"></i></div>
+          <div>
+            <h3 class="text-lg font-bold text-white">سجل الفحوصات (Scan History)</h3>

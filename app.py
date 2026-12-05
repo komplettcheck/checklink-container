@@ -1,13 +1,11 @@
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import httpx
 from bs4 import BeautifulSoup
 import time
-import ssl
-import socket
 from urllib.parse import urlparse
-from fastapi.responses import FileResponse
 
 app = FastAPI(title="CheckLink AI Container")
 
@@ -21,14 +19,10 @@ app.add_middleware(
 class ScanRequest(BaseModel):
     url: str
 
-#@app.get("/")
-#def home():
-#   return {"status": "CheckLink AI Container is Running!", "engine": "Lightweight Python Security Sandbox"}
-
 @app.get("/")
 def home():
     return FileResponse("index.html")
-    
+
 @app.post("/scan")
 async def scan_url(request: ScanRequest):
     target_url = request.url.strip()
@@ -42,8 +36,8 @@ async def scan_url(request: ScanRequest):
     domain = parsed.hostname or ""
 
     try:
-        async with httpx.AsyncClient(follow_redirects=True, timeout=10.0, verify=False) as client:
-            headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/122.0.0.0"}
+        async with httpx.AsyncClient(follow_redirects=True, timeout=12.0, verify=False) as client:
+            headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124.0.0.0"}
             response = await client.get(target_url, headers=headers)
             
             final_url = str(response.url)
@@ -51,18 +45,14 @@ async def scan_url(request: ScanRequest):
             soup = BeautifulSoup(response.text, "html.parser")
             page_title = soup.title.string.strip() if soup.title and soup.title.string else "بدون عنوان"
 
-            # 1. فحص التشفير SSL
             if not final_url.startswith("https://"):
                 threat_score += 35
                 indicators.append("الموقع غير مشفر (لا يستخدم HTTPS)")
 
-            # 2. فحص التحويلات المشبوهة (Redirects)
             if redirects_count > 2:
                 threat_score += 25
                 indicators.append(f"تم رصد عدد تحويلات مشبوهة ({redirects_count} تحويلات)")
 
-            # 3. فحص السكريبتات المخفية وحقول كلمات المرور (Phishing Detection)
-            forms = soup.find_all("form")
             password_inputs = soup.find_all("input", {"type": "password"})
             scripts = soup.find_all("script")
             
@@ -75,7 +65,6 @@ async def scan_url(request: ScanRequest):
                 threat_score += 30
                 indicators.append("احتمالية صفحة تصيد (Phishing) بسبب تغيير الدومين مع طلب بيانات")
 
-            # 4. فحص ترويسات الأمان (Security Headers)
             sec_headers = ["X-Frame-Options", "Content-Security-Policy", "Strict-Transport-Security"]
             missing_headers = [h for h in sec_headers if h not in response.headers]
             if len(missing_headers) == 3:
@@ -95,5 +84,5 @@ async def scan_url(request: ScanRequest):
         "scripts_analyzed": len(scripts),
         "redirects_count": redirects_count,
         "indicators": indicators if indicators else ["السلوك الديناميكي وترويسات الأمان سليمة داخل الحاوية"],
-        "sandbox_env": "Isolated Docker Container (Linux Alpine/Slim)"
+        "sandbox_env": "Isolated Docker Container (Linux Slim)"
     }
